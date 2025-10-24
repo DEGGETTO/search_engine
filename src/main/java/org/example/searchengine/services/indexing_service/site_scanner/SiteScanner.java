@@ -47,6 +47,8 @@ public class SiteScanner {
         RecursivePageScanner recursivePageScanner = new RecursivePageScanner("/", 0);
         indexingPool.submit(recursivePageScanner);
         try {
+            indexingPool.awaitQuiescence(Integer.MAX_VALUE, TimeUnit.DAYS);
+            indexingPool.shutdown();
             indexingPool.awaitTermination(Integer.MAX_VALUE, TimeUnit.DAYS);
         } catch (InterruptedException e) {
             throw new RuntimeException(e);
@@ -87,7 +89,7 @@ public class SiteScanner {
                 semaphore.acquire();
                 pageScanner.reserveAndScrapePage();
             } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+                throw new RuntimeException(e);
             } finally {
                 semaphore.release();
             }
