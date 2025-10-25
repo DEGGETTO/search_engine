@@ -2,6 +2,8 @@ package org.example.searchengine.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -25,9 +27,11 @@ public class Site {
     private String name;
     @Version
     private Long version;
-    @OneToMany(mappedBy = "site", cascade = CascadeType.REMOVE)
+    @OneToMany(mappedBy = "site")
+    @OnDelete(action = OnDeleteAction.CASCADE)
     private List<Page> pages;
-    @OneToMany(mappedBy = "site", cascade = CascadeType.REMOVE)
+    @OneToMany(mappedBy = "site")
+    @OnDelete(action = OnDeleteAction.CASCADE)
     private List<Lemma> lemmas;
 
     public enum Status {

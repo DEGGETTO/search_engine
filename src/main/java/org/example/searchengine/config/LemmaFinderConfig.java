@@ -2,8 +2,8 @@ package org.example.searchengine.config;
 
 import org.apache.lucene.morphology.english.EnglishLuceneMorphology;
 import org.apache.lucene.morphology.russian.RussianLuceneMorphology;
-import org.example.searchengine.utils.lemma_finder.LemmaFinder;
-import org.example.searchengine.utils.lemma_finder.LemmaFinderImpl;
+import org.example.searchengine.utils.lemmaFinder.LemmaFinder;
+import org.example.searchengine.utils.lemmaFinder.LemmaFinderImpl;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

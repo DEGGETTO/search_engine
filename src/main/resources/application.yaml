@@ -1,19 +1,22 @@
 server.port: 8080
 spring:
   datasource:
-    username: root
-    password: qweqwe
-    url: jdbc:mysql://localhost:3306/search_engine
+    username: postgres
+    password: qwe
+    url: jdbc:postgresql://localhost:5433/search_engine
   jpa:
-    hibernate.ddl-auto: update
+    hibernate.ddl-auto: none
     show-sql: false
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml
+    enabled: true
 
 indexing-settings:
   indexedSites:
-    - url: https://www.lenta.ru
-      name: Лента.ру
-    - url: https://www.skillbox.ru
-      name: Skillbox
+#    - url: https://www.lenta.ru
+#      name: Лента.ру
+#    - url: https://www.skillbox.ru
+#      name: Skillbox
     - url: https://playback.ru
       name: PlayBack.Ru
 #    - url: https://volochek.life
