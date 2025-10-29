@@ -8,15 +8,21 @@ import org.example.searchengine.exceptions.search.EmptyQueryException;
 import org.example.searchengine.services.indexing.IndexingService;
 import org.example.searchengine.services.search.SearchService;
 import org.example.searchengine.services.statistics.StatisticsService;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api")
-@RequiredArgsConstructor
 public class ApiController {
     private final StatisticsService statisticsService;
     private final IndexingService indexingService;
     private final SearchService searchService;
+
+    public ApiController(StatisticsService statisticsService, IndexingService indexingService, @Qualifier("DBModeSearchService") SearchService searchService) {
+        this.statisticsService = statisticsService;
+        this.indexingService = indexingService;
+        this.searchService = searchService;
+    }
 
     @GetMapping("/statistics")
     public StatisticsResponse statistics() {

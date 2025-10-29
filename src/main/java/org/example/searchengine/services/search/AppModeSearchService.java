@@ -13,86 +13,119 @@ import org.example.searchengine.model.Page;
 import org.example.searchengine.model.PageIndex;
 import org.example.searchengine.services.db.LemmaService;
 import org.example.searchengine.services.db.PageIndexService;
+import org.example.searchengine.services.db.PageService;
 import org.example.searchengine.utils.lemmaFinder.LemmaFinderService;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class SearchServiceImpl implements SearchService {
+public class AppModeSearchService implements SearchService {
     private final LemmaFinderService lemmaFinderService;
     private final IndexedSitesList indexedSitesList;
     private final LemmaService lemmaService;
     private final PageIndexService pageIndexService;
+    private final PageService pageService;
 
     @Override
     public SearchResponse search(String query, String url, int offset, int limit) {
         Set<String> queryLemmas = lemmaFinderService.getLemmas(query).keySet();
         List<SearchData> searchDataList = new ArrayList<>();
         int relevantPagesCount = 0;
-        for (IndexedSite indexedSite : indexedSitesList.getIndexedSites()) {
-            if (url.equals("all") || indexedSite.getUrl().equals(url)) {
-                List<Lemma> queryLemmaEntities = queryLemmas.stream()
-                        .map(lemma -> lemmaService.findByUrlAndLemma(indexedSite.getUrl(), lemma))
-                        .filter(Optional::isPresent)
-                        .map(Optional::get)
-                        .sorted(Comparator.comparing(Lemma::getFrequency))
-                        .toList();
-                if (queryLemmaEntities.isEmpty()) {
-                    continue;
+        if (url.equals("all")) {
+            List<Map.Entry<String, Integer>> queryLemmaEntries = queryLemmas.stream()
+                    .collect(Collectors.toMap(s -> s,
+                            s -> lemmaService.findByLemma(s).stream()
+                                    .map(Lemma::getFrequency)
+                                    .reduce(Integer::sum)
+                                    .orElse(0))
+                    ).entrySet().stream()
+                    .sorted(Comparator.comparing(Map.Entry::getValue))
+                    .toList();
+            List<String> sortedQueryLemmas = queryLemmaEntries.stream()
+                    .map(Map.Entry::getKey)
+                    .toList();
+            List<Page> allRelevantPagesByQueryList = pageService.findAllRelevantPagesByQueryList(sortedQueryLemmas, PageRequest.of(offset / limit, limit));
+            relevantPagesCount = pageService.countAllRelevantPagesByQueryList(sortedQueryLemmas);
+            searchDataList.addAll(getSearchDataListForAllSites(allRelevantPagesByQueryList, sortedQueryLemmas));
+        } else {
+            for (IndexedSite indexedSite : indexedSitesList.getIndexedSites()) {
+                if (indexedSite.getUrl().equals(url)) {
+                    List<Lemma> queryLemmaEntities = queryLemmas.stream()
+                            .map(s -> lemmaService.findByUrlAndLemma(indexedSite.getUrl(), s))
+                            .filter(Optional::isPresent)
+                            .map(Optional::get)
+                            .sorted(Comparator.comparing(Lemma::getFrequency))
+                            .toList();
+                    List<String> sortedQueryLemmas = queryLemmaEntities.stream()
+                            .map(Lemma::getLemma)
+                            .toList();
+                    List<Page> allRelevantPagesByQueryList = pageService.findAllRelevantPagesByUrlAndQueryList(url, sortedQueryLemmas, PageRequest.of(offset, limit));
+                    relevantPagesCount = pageService.countAllRelevantPagesByUrlAndQueryList(indexedSite.getUrl(), sortedQueryLemmas);
+                    searchDataList.addAll(getSearchDataList(allRelevantPagesByQueryList, queryLemmaEntities));
                 }
-                List<Page> relevantPages = getRelevantPages(indexedSite.getUrl(), queryLemmaEntities);
-                relevantPagesCount += relevantPages.size();
-
-                searchDataList.addAll(getSearchDataList(indexedSite, relevantPages, queryLemmaEntities));
             }
         }
-        float maxRelevance = searchDataList.stream()
-                .map(SearchData::getRelevance)
-                .max(Float::compareTo)
-                .orElse(1F);
-        for (SearchData searchData : searchDataList) {
-            searchData.setRelevance(searchData.getRelevance() / maxRelevance);
-        }
-        searchDataList = searchDataList.stream()
-                .sorted(Comparator.comparing(SearchData::getRelevance).reversed())
-                .skip(offset)
-                .limit(limit)
-                .toList();
-
         return SearchResponse.searchSuccess(searchDataList, relevantPagesCount);
     }
 
-    public List<Page> getRelevantPages(String url, List<Lemma> queryLemmaEntities) {
-        List<Page> reducingPages = pageIndexService.findAllByUrlAndLemma(url, queryLemmaEntities.get(0).getLemma()).stream()
-                .map(PageIndex::getPage)
-                .toList();
 
-        for (Lemma queryLemmaEntity : queryLemmaEntities) {
-            reducingPages = reducingPages.stream()
-                    .filter(page -> pageIndexService.findByPageAndLemma(page, queryLemmaEntity).isPresent())
-                    .toList();
-        }
-
-        return reducingPages;
-    }
-
-    public List<SearchData> getSearchDataList(IndexedSite indexedSite, List<Page> pages, List<Lemma> queryLemmaEntities) {
+    public List<SearchData> getSearchDataList(List<Page> pages, List<Lemma> queryLemmaEntities) {
         List<SearchData> searchDataList = new ArrayList<>();
         for (Page page : pages) {
             SearchData searchData = new SearchData();
-            searchData.setSite(indexedSite.getUrl());
-            searchData.setSiteName(indexedSite.getName());
+            searchData.setSite(page.getSite().getUrl());
+            searchData.setSiteName(page.getSite().getName());
             searchData.setUri(page.getPath());
 
             Document document = Jsoup.parse(page.getContent());
             searchData.setTitle(document.title());
 
             String text = document.text();
+            searchData.setSnippet(getSnippet(text, queryLemmaEntities));
+
+            int absRelevance = 0;
+            for (Lemma queryLemmaEntity : queryLemmaEntities) {
+                Supplier<PageIndex> supplier = () -> {
+                    PageIndex pageIndex = new PageIndex();
+                    pageIndex.setNumber(0);
+                    return pageIndex;
+                };
+                PageIndex pageIndex = pageIndexService.findByPageAndLemma(page, queryLemmaEntity).orElse(supplier.get());
+                absRelevance += pageIndex.getNumber();
+            }
+            searchData.setRelevance(absRelevance);
+
+            searchDataList.add(searchData);
+        }
+
+        return searchDataList;
+    }
+
+    public List<SearchData> getSearchDataListForAllSites(List<Page> pages, List<String> sortedQueryLemmas) {
+        List<SearchData> searchDataList = new ArrayList<>();
+        for (Page page : pages) {
+            SearchData searchData = new SearchData();
+            searchData.setSite(page.getSite().getUrl());
+            searchData.setSiteName(page.getSite().getName());
+            searchData.setUri(page.getPath());
+
+            Document document = Jsoup.parse(page.getContent());
+            searchData.setTitle(document.title());
+
+            String text = document.text();
+            List<Lemma> queryLemmaEntities = sortedQueryLemmas.stream()
+                    .map(lemma -> lemmaService.findByUrlAndLemma(page.getSite().getUrl(), lemma))
+                    .filter(Optional::isPresent)
+                    .map(Optional::get)
+                    .toList();
             searchData.setSnippet(getSnippet(text, queryLemmaEntities));
 
             int absRelevance = 0;
@@ -109,7 +142,7 @@ public class SearchServiceImpl implements SearchService {
     }
 
     public String getSnippet(String text, List<Lemma> queryLemmaEntities) {
-        int snippetLength = 100;
+        int snippetLength = 150;
         List<DetailedWord> detailedWordsList = getDetailedWordsList(text);
         String rarestLemma = queryLemmaEntities.get(0).getLemma();
         String snippet = "";

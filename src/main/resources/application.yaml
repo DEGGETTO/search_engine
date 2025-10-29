@@ -13,10 +13,10 @@ spring:
 
 indexing-settings:
   indexedSites:
-#    - url: https://www.lenta.ru
-#      name: Лента.ру
-#    - url: https://www.skillbox.ru
-#      name: Skillbox
+    - url: https://www.lenta.ru
+      name: Лента.ру
+    - url: https://www.skillbox.ru
+      name: Skillbox
     - url: https://playback.ru
       name: PlayBack.Ru
 #    - url: https://volochek.life
@@ -30,3 +30,9 @@ site-scanner-settings:
   #  maxDepth: 1
   userAgent: SiteScannerBot
   referrer: http://www.google.com
+
+# TODO value переменная, autowired метод, appContext.getBean(value переменная)
+#search-mode-settings:
+#  searchMode: DBModeSearchService
+#  searchMode: AppModeSearchService
+

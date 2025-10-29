@@ -14,6 +14,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 
 @Slf4j
@@ -37,6 +38,11 @@ public class LemmaServiceImpl implements LemmaService {
     @Override
     public Optional<Lemma> findByUrlAndLemma(String url, String lemma) {
         return lemmaRepository.findBySite_UrlAndLemma(url, lemma);
+    }
+
+    @Override
+    public List<Lemma> findByLemma(String lemma) {
+        return lemmaRepository.findByLemma(lemma);
     }
 
     @Override
